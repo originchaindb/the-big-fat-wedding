@@ -1,0 +1,27 @@
+{
+  "name": "the-big-fat-wedding",
+  "version": "1.0.0",
+  "description": "An Indian wedding planner for both families. Open source, built on OriginChainDB.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/originchaindb/the-big-fat-wedding.git"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server/index.js",
+    "link": "node --env-file-if-exists=.env server/index.js --link",
+    "dev": "node --env-file-if-exists=.env --watch server/index.js",
+    "backup": "node --env-file-if-exists=.env scripts/backup.mjs",
+    "check-database": "node --env-file-if-exists=.env scripts/check-db.js",
+    "reminder-keys": "node server/push.js",
+    "test": "node --test 'test/*.test.js'"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.25.0"
+  }
+}

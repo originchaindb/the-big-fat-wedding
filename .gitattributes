@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.webp binary
+*.woff2 binary
+public/js/vendor/** linguist-vendored
+public/lang/** linguist-generated

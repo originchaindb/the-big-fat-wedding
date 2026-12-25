@@ -1,0 +1,53 @@
+# Everything in a plan: ceremonies, tasks, guests, costs. data is a JSON string. user_id = who made it.
+version = 1
+namespace = "big_fat_wedding"
+table = "items"
+primary_key = ["id"]
+
+[[columns]]
+name = "id"
+ty = "str"
+required = true
+
+[[columns]]
+name = "wedding_id"
+ty = "str"
+required = true
+
+[[columns]]
+name = "kind"
+ty = "str"
+required = true
+
+[[columns]]
+name = "user_id"
+ty = "str"
+required = true
+
+[[columns]]
+name = "data"
+ty = "str"
+required = true
+
+[[columns]]
+name = "rev"
+ty = "i64"
+required = true
+
+[[columns]]
+name = "deleted"
+ty = "i64"
+required = true
+
+[[columns]]
+name = "rsvp"
+ty = "str"
+required = true
+
+[[indexes]]
+name = "by_wedding"
+columns = ["wedding_id"]
+
+[[indexes]]
+name = "by_rsvp"
+columns = ["rsvp"]

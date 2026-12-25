@@ -1,0 +1,72 @@
+# A phone move in progress, or an email being confirmed. id is the sha256 of the new phone's key; code is a sha256 too.
+version = 1
+namespace = "big_fat_wedding"
+table = "moves"
+primary_key = ["id"]
+
+[[columns]]
+name = "id"
+ty = "str"
+required = true
+
+[[columns]]
+name = "kind"
+ty = "str"
+required = true
+
+[[columns]]
+name = "user_id"
+ty = "str"
+required = true
+
+[[columns]]
+name = "state"
+ty = "str"
+required = true
+
+[[columns]]
+name = "device"
+ty = "str"
+required = true
+
+[[columns]]
+name = "code"
+ty = "str"
+required = true
+
+[[columns]]
+name = "email"
+ty = "str"
+required = true
+
+[[columns]]
+name = "tries"
+ty = "i64"
+required = true
+
+[[columns]]
+name = "ready"
+ty = "i64"
+required = true
+
+[[columns]]
+name = "created"
+ty = "i64"
+required = true
+
+[[columns]]
+name = "expires"
+ty = "i64"
+required = true
+
+[[indexes]]
+name = "by_user"
+columns = ["user_id"]
+
+[[indexes]]
+name = "by_code"
+columns = ["code"]
+
+[[indexes]]
+name = "by_kind"
+columns = ["kind"]

@@ -1,0 +1,58 @@
+# id is wedding_id:user_id, so a person joins a wedding once. rev = the wedding's rev when their access last changed.
+version = 1
+namespace = "big_fat_wedding"
+table = "members"
+primary_key = ["id"]
+
+[[columns]]
+name = "id"
+ty = "str"
+required = true
+
+[[columns]]
+name = "wedding_id"
+ty = "str"
+required = true
+
+[[columns]]
+name = "user_id"
+ty = "str"
+required = true
+
+[[columns]]
+name = "role"
+ty = "str"
+required = true
+
+[[columns]]
+name = "relation"
+ty = "str"
+required = true
+
+[[columns]]
+name = "side"
+ty = "str"
+required = true
+
+[[columns]]
+name = "money"
+ty = "i64"
+required = true
+
+[[columns]]
+name = "rev"
+ty = "i64"
+required = true
+
+[[columns]]
+name = "joined"
+ty = "i64"
+required = true
+
+[[indexes]]
+name = "by_wedding"
+columns = ["wedding_id"]
+
+[[indexes]]
+name = "by_user"
+columns = ["user_id"]

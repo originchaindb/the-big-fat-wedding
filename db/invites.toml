@@ -1,0 +1,87 @@
+# id is the sha256 of the link's token. mail_hash is the same for the link that was sent by email.
+version = 1
+namespace = "big_fat_wedding"
+table = "invites"
+primary_key = ["id"]
+
+[[columns]]
+name = "id"
+ty = "str"
+required = true
+
+[[columns]]
+name = "wedding_id"
+ty = "str"
+required = true
+
+[[columns]]
+name = "kind"
+ty = "str"
+required = true
+
+[[columns]]
+name = "role"
+ty = "str"
+required = true
+
+[[columns]]
+name = "name"
+ty = "str"
+required = true
+
+[[columns]]
+name = "relation"
+ty = "str"
+required = true
+
+[[columns]]
+name = "side"
+ty = "str"
+required = true
+
+[[columns]]
+name = "email"
+ty = "str"
+required = true
+
+[[columns]]
+name = "phone"
+ty = "str"
+required = true
+
+[[columns]]
+name = "user_id"
+ty = "str"
+required = true
+
+[[columns]]
+name = "mail_hash"
+ty = "str"
+required = true
+
+[[columns]]
+name = "created"
+ty = "i64"
+required = true
+
+[[columns]]
+name = "expires"
+ty = "i64"
+required = true
+
+[[columns]]
+name = "sent"
+ty = "i64"
+required = true
+
+[[indexes]]
+name = "by_wedding"
+columns = ["wedding_id"]
+
+[[indexes]]
+name = "by_mail_hash"
+columns = ["mail_hash"]
+
+[[indexes]]
+name = "by_user"
+columns = ["user_id"]

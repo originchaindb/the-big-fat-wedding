@@ -1,0 +1,25 @@
+# data is a JSON string; rev goes up by one on every change.
+version = 1
+namespace = "big_fat_wedding"
+table = "weddings"
+primary_key = ["id"]
+
+[[columns]]
+name = "id"
+ty = "str"
+required = true
+
+[[columns]]
+name = "data"
+ty = "str"
+required = true
+
+[[columns]]
+name = "rev"
+ty = "i64"
+required = true
+
+[[columns]]
+name = "created"
+ty = "i64"
+required = true

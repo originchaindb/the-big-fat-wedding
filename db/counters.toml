@@ -1,0 +1,29 @@
+# Daily limits, for example ask:<wedding>:2026-12-23. wedding_id is empty for a limit of the whole app.
+version = 1
+namespace = "big_fat_wedding"
+table = "counters"
+primary_key = ["id"]
+
+[[columns]]
+name = "id"
+ty = "str"
+required = true
+
+[[columns]]
+name = "wedding_id"
+ty = "str"
+required = true
+
+[[columns]]
+name = "n"
+ty = "i64"
+required = true
+
+[[columns]]
+name = "created"
+ty = "i64"
+required = true
+
+[[indexes]]
+name = "by_wedding"
+columns = ["wedding_id"]

@@ -1,0 +1,15 @@
+# Base64 text. id is the photo id, or the photo id and :t for the small one.
+version = 1
+namespace = "big_fat_wedding"
+table = "photo_bytes"
+primary_key = ["id"]
+
+[[columns]]
+name = "id"
+ty = "str"
+required = true
+
+[[columns]]
+name = "data"
+ty = "str"
+required = true

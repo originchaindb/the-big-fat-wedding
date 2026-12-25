@@ -1,0 +1,49 @@
+name: Tests
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm test
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: app, parts: -languages, langs: "" }
+          - { name: "hi, bn, mr", parts: languages, langs: "hi,bn,mr" }
+          - { name: "gu, pa, kn", parts: languages, langs: "gu,pa,kn" }
+          - { name: "ml, ta, te", parts: languages, langs: "ml,ta,te" }
+    name: browser (${{ matrix.name }})
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm install --no-save playwright && npx playwright install --with-deps chromium
+      - run: node test/e2e.mjs ${{ matrix.parts }}
+        env: { SLOW: "4", LANGS: "${{ matrix.langs }}" }
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose up -d --build --wait
+      - run: |
+          curl -fsS http://localhost:8080/healthz | grep '"setup":true'
+          docker compose logs app | grep 'http://localhost:8080/setup#'
+          test "$(docker compose exec -T app id -u)" != 0

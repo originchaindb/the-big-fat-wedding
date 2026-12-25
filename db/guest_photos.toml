@@ -1,0 +1,59 @@
+# Photos from guests. The picture is in photo_bytes under g:<id>. asked: 0 no, 1 someone asked to take it down, 2 the family looked and kept it.
+version = 1
+namespace = "big_fat_wedding"
+table = "guest_photos"
+primary_key = ["id"]
+
+[[columns]]
+name = "id"
+ty = "str"
+required = true
+
+[[columns]]
+name = "wedding_id"
+ty = "str"
+required = true
+
+[[columns]]
+name = "ceremony_id"
+ty = "str"
+required = true
+
+[[columns]]
+name = "sender_id"
+ty = "str"
+required = true
+
+[[columns]]
+name = "name"
+ty = "str"
+required = true
+
+[[columns]]
+name = "mime"
+ty = "str"
+required = true
+
+[[columns]]
+name = "size"
+ty = "i64"
+required = true
+
+[[columns]]
+name = "state"
+ty = "str"
+required = true
+
+[[columns]]
+name = "asked"
+ty = "i64"
+required = true
+
+[[columns]]
+name = "created"
+ty = "i64"
+required = true
+
+[[indexes]]
+name = "by_wedding"
+columns = ["wedding_id"]

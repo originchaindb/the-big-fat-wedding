@@ -1,0 +1,48 @@
+# How many people of one family are here, per ceremony. id is <guest>:<ceremony>; at is when it was tapped, and the latest wins.
+version = 1
+namespace = "big_fat_wedding"
+table = "arrivals"
+primary_key = ["id"]
+
+[[columns]]
+name = "id"
+ty = "str"
+required = true
+
+[[columns]]
+name = "wedding_id"
+ty = "str"
+required = true
+
+[[columns]]
+name = "guest_id"
+ty = "str"
+required = true
+
+[[columns]]
+name = "ceremony_id"
+ty = "str"
+required = true
+
+[[columns]]
+name = "n"
+ty = "i64"
+required = true
+
+[[columns]]
+name = "at"
+ty = "i64"
+required = true
+
+[[columns]]
+name = "user_id"
+ty = "str"
+required = true
+
+[[indexes]]
+name = "by_wedding"
+columns = ["wedding_id"]
+
+[[indexes]]
+name = "by_user"
+columns = ["user_id"]

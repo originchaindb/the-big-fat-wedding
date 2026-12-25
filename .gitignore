@@ -1,0 +1,11 @@
+node_modules/
+# your database key
+data/
+!public/data/
+.env
+.env.*
+!.env.example
+# copies of your plan
+*.ndjson
+.DS_Store
+*.log

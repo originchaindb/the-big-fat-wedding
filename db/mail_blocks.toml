@@ -1,0 +1,29 @@
+# Addresses we must not write to. id is the sha256 of the address, or of wedding:address when a guest said stop for one wedding.
+version = 1
+namespace = "big_fat_wedding"
+table = "mail_blocks"
+primary_key = ["id"]
+
+[[columns]]
+name = "id"
+ty = "str"
+required = true
+
+[[columns]]
+name = "wedding_id"
+ty = "str"
+required = true
+
+[[columns]]
+name = "reason"
+ty = "str"
+required = true
+
+[[columns]]
+name = "created"
+ty = "i64"
+required = true
+
+[[indexes]]
+name = "by_wedding"
+columns = ["wedding_id"]

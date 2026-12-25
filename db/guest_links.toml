@@ -1,0 +1,48 @@
+# A link, shown as a QR, where guests add photos. ceremony_id is empty for the whole wedding.
+version = 1
+namespace = "big_fat_wedding"
+table = "guest_links"
+primary_key = ["id"]
+
+[[columns]]
+name = "id"
+ty = "str"
+required = true
+
+[[columns]]
+name = "wedding_id"
+ty = "str"
+required = true
+
+[[columns]]
+name = "ceremony_id"
+ty = "str"
+required = true
+
+[[columns]]
+name = "token"
+ty = "str"
+required = true
+
+[[columns]]
+name = "open"
+ty = "i64"
+required = true
+
+[[columns]]
+name = "approve"
+ty = "i64"
+required = true
+
+[[columns]]
+name = "created"
+ty = "i64"
+required = true
+
+[[indexes]]
+name = "by_wedding"
+columns = ["wedding_id"]
+
+[[indexes]]
+name = "by_token"
+columns = ["token"]

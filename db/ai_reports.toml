@@ -1,0 +1,48 @@
+# What a person reported, kept only because they sent it: an answer or a draft of the AI, or something that another person added.
+version = 1
+namespace = "big_fat_wedding"
+table = "ai_reports"
+primary_key = ["id"]
+
+[[columns]]
+name = "id"
+ty = "str"
+required = true
+
+[[columns]]
+name = "wedding_id"
+ty = "str"
+required = true
+
+[[columns]]
+name = "user_id"
+ty = "str"
+required = true
+
+[[columns]]
+name = "kind"
+ty = "str"
+required = true
+
+[[columns]]
+name = "reason"
+ty = "str"
+required = true
+
+[[columns]]
+name = "body"
+ty = "str"
+required = true
+
+[[columns]]
+name = "created"
+ty = "i64"
+required = true
+
+[[indexes]]
+name = "by_wedding"
+columns = ["wedding_id"]
+
+[[indexes]]
+name = "by_user"
+columns = ["user_id"]

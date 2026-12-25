@@ -1,0 +1,33 @@
+# What was already sent, so a restart never repeats it. id is made from the person, the kind and the day.
+version = 1
+namespace = "big_fat_wedding"
+table = "sends"
+primary_key = ["id"]
+
+[[columns]]
+name = "id"
+ty = "str"
+required = true
+
+[[columns]]
+name = "user_id"
+ty = "str"
+required = true
+
+[[columns]]
+name = "wedding_id"
+ty = "str"
+required = true
+
+[[columns]]
+name = "created"
+ty = "i64"
+required = true
+
+[[indexes]]
+name = "by_user"
+columns = ["user_id"]
+
+[[indexes]]
+name = "by_wedding"
+columns = ["wedding_id"]

@@ -1,0 +1,50 @@
+// A pretend OriginChainDB sign-up service for the tests. It answers like the real one for the calls server/originchaindb.js makes.
+// Every code is 123456, and the authenticator app always shows 654321.
+import http from 'node:http';
+import { randomUUID } from 'node:crypto';
+
+// The id that belongs to the address of the pretend database in stand-in.js
+export const DATABASE_ID = (() => {
+  const letters = '0123456789abcdefghjkmnpqrstvwxyz';
+  const hex = [...'01hzx0nv7k8yq4m2c5r9t3w6ab'].reduce((n, c) => (n << 5n) | BigInt(letters.indexOf(c)), 0n).toString(16).padStart(32, '0');
+  return hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
+})();
+
+// people: { 'a@b.in': { second?: true, database?: true } } have an account already
+export async function startAccounts({ endpoint, token, people = {} }) {
+  const seen = [], sessions = new Map(), asked = new Map();
+  const no = (status, message, code = 'error') => { throw Object.assign(new Error(message), { status, code }); };
+  const routes = {
+    'GET /v1/terms/current': () => ({ msa: { version: '2026-07-28' } }),
+    'POST /v1/auth/signup/request': ({ email, password, org_name, accepted_terms_version }) => {
+      if (accepted_terms_version !== '2026-07-28') no(400, 'please accept the current terms');
+      if (password.length < 12 || !/\d/.test(password) || !/[a-z]/i.test(password) || org_name.length < 2) no(400, 'check the form');
+      if (people[email]) no(409, 'email already registered');
+      asked.set(email, 'signup'); return {};
+    },
+    'POST /v1/auth/login/otp/request': ({ email }) => { asked.set(email, 'login'); return {}; },
+    'POST /v1/auth/signup/verify': ({ email, code }) => { if (asked.get(email) !== 'signup' || code !== '123456') no(401, 'invalid or expired code'); people[email] = {}; return session(email); },
+    'POST /v1/auth/login/otp/verify': ({ email, code }) => { if (asked.get(email) !== 'login' || code !== '123456') no(401, 'invalid or expired code'); return session(email, people[email].second); },
+    'POST /v1/auth/two-factor/verify': ({ code }, s) => { if (code !== '654321') no(401, 'That code is not right.'); s.waiting = false; return {}; },
+    'POST /v1/free/provision': (_, s) => { const p = mine(s); if (p.database) no(409, 'This account already has its free database.'); p.database = true; return { id: DATABASE_ID, endpoint, bearer_token: token }; },
+    'GET /v1/instances': (_, s) => (mine(s).database ? [{ id: randomUUID(), name: 'big one', compute_plan_id: 'other', status: 'running', endpoint }, { id: DATABASE_ID, name: 'my-free-db', compute_plan_id: 'free', status: 'running', endpoint }] : []),
+    [`POST /v1/instances/${DATABASE_ID}/rotate-bearer`]: (_, s) => { mine(s); return { instance: { id: DATABASE_ID, endpoint }, bearer_token: token }; },
+    'POST /v1/auth/signout': (_, s) => { sessions.delete(s?.id); return {}; },
+  };
+  const session = (email, second = false) => { const s = { id: randomUUID(), email, waiting: second }; sessions.set(s.id, s); return Object.assign(second ? { second_step_required: true } : { user: {} }, { [cookie]: s.id }); };
+  const mine = (s) => { if (!s || s.waiting) no(401, 'please sign in'); return people[s.email]; };
+  const cookie = Symbol('cookie');
+  const server = http.createServer(async (req, res) => {
+    const parts = []; for await (const c of req) parts.push(c);
+    const name = `${req.method} ${req.url.split('?')[0]}`, body = parts.length ? JSON.parse(Buffer.concat(parts)) : {};
+    seen.push({ name, body });
+    const send = (status, value, headers = {}) => { res.writeHead(status, { 'content-type': 'application/json', ...headers }); res.end(JSON.stringify(value)); };
+    try {
+      if (!routes[name]) no(404, 'not found');
+      const out = routes[name](body, sessions.get(/oc_session=([^;]+)/.exec(req.headers.cookie || '')?.[1]));
+      send(200, out, out[cookie] ? { 'set-cookie': `oc_session=${out[cookie]}; Path=/; HttpOnly; Secure; SameSite=Lax` } : {});
+    } catch (e) { send(e.status || 500, { error: { code: e.code, message: e.message } }); }
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  return { api: `http://127.0.0.1:${server.address().port}`, seen, sessions, close: () => { server.closeAllConnections(); return new Promise((r) => server.close(r)); } };
+}

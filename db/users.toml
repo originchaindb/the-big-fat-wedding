@@ -1,0 +1,57 @@
+# One person. The email is trusted only when email_ok is 1. recovery is the sha256 of the recovery code or empty. prefs is JSON.
+version = 1
+namespace = "big_fat_wedding"
+table = "users"
+primary_key = ["id"]
+
+[[columns]]
+name = "id"
+ty = "str"
+required = true
+
+[[columns]]
+name = "name"
+ty = "str"
+required = true
+
+[[columns]]
+name = "email"
+ty = "str"
+required = true
+
+[[columns]]
+name = "email_ok"
+ty = "i64"
+required = true
+
+[[columns]]
+name = "phone"
+ty = "str"
+required = true
+
+[[columns]]
+name = "recovery"
+ty = "str"
+required = true
+
+[[columns]]
+name = "prefs"
+ty = "str"
+required = true
+
+[[columns]]
+name = "created"
+ty = "i64"
+required = true
+
+[[indexes]]
+name = "by_email"
+columns = ["email"]
+
+[[indexes]]
+name = "by_phone"
+columns = ["phone"]
+
+[[indexes]]
+name = "by_recovery"
+columns = ["recovery"]

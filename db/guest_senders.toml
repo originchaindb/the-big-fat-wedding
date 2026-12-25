@@ -1,0 +1,39 @@
+# A guest who adds photos. id is the sha256 of the key on their phone, never the key.
+version = 1
+namespace = "big_fat_wedding"
+table = "guest_senders"
+primary_key = ["id"]
+
+[[columns]]
+name = "id"
+ty = "str"
+required = true
+
+[[columns]]
+name = "wedding_id"
+ty = "str"
+required = true
+
+[[columns]]
+name = "link_id"
+ty = "str"
+required = true
+
+[[columns]]
+name = "name"
+ty = "str"
+required = true
+
+[[columns]]
+name = "blocked"
+ty = "i64"
+required = true
+
+[[columns]]
+name = "created"
+ty = "i64"
+required = true
+
+[[indexes]]
+name = "by_wedding"
+columns = ["wedding_id"]

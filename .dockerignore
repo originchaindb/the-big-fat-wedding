@@ -1,0 +1,11 @@
+*
+!package.json
+!package-lock.json
+!server
+!db
+!public
+!scripts/backup.mjs
+!scripts/check-db.js
+**/.DS_Store
+**/.env*
+**/node_modules

@@ -1,0 +1,22 @@
+# docker compose up -d                                             this computer only: http://localhost:8080
+# DOMAIN=plan.example.com docker compose --profile web up -d       with an https address, on a server
+# docker compose logs app                                          shows the setup link
+services:
+  app:
+    build: .
+    env_file: [{ path: .env, required: false }]
+    environment: { PORT: "8080", HOST: 0.0.0.0 }
+    ports: ["127.0.0.1:8080:8080"]
+    volumes: ["data:/data"]
+    restart: unless-stopped
+  web:
+    image: caddy:2-alpine
+    profiles: [web]
+    command: ["caddy", "reverse-proxy", "--from", "${DOMAIN:-localhost}", "--to", "app:8080"]
+    ports: ["80:80", "443:443"]
+    volumes: ["caddy:/data"]
+    depends_on: [app]
+    restart: unless-stopped
+volumes:
+  data:   # the link to your database
+  caddy:

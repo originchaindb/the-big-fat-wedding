@@ -1,0 +1,49 @@
+# One signed-in phone or browser. id is the sha256 of its key, never the key.
+version = 1
+namespace = "big_fat_wedding"
+table = "devices"
+primary_key = ["id"]
+
+[[columns]]
+name = "id"
+ty = "str"
+required = true
+
+[[columns]]
+name = "user_id"
+ty = "str"
+required = true
+
+[[columns]]
+name = "name"
+ty = "str"
+required = true
+
+[[columns]]
+name = "platform"
+ty = "str"
+required = true
+
+[[columns]]
+name = "created"
+ty = "i64"
+required = true
+
+[[columns]]
+name = "seen"
+ty = "i64"
+required = true
+
+[[columns]]
+name = "push"
+ty = "str"
+required = true
+
+[[columns]]
+name = "push_kind"
+ty = "str"
+required = true
+
+[[indexes]]
+name = "by_user"
+columns = ["user_id"]

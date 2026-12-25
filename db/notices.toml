@@ -1,0 +1,48 @@
+# The inbox. data is JSON; it may hold names, so it never goes on a lock screen as it is.
+version = 1
+namespace = "big_fat_wedding"
+table = "notices"
+primary_key = ["id"]
+
+[[columns]]
+name = "id"
+ty = "str"
+required = true
+
+[[columns]]
+name = "user_id"
+ty = "str"
+required = true
+
+[[columns]]
+name = "wedding_id"
+ty = "str"
+required = true
+
+[[columns]]
+name = "type"
+ty = "str"
+required = true
+
+[[columns]]
+name = "data"
+ty = "str"
+required = true
+
+[[columns]]
+name = "created"
+ty = "i64"
+required = true
+
+[[columns]]
+name = "seen"
+ty = "i64"
+required = true
+
+[[indexes]]
+name = "by_user"
+columns = ["user_id"]
+
+[[indexes]]
+name = "by_wedding"
+columns = ["wedding_id"]
