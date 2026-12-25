@@ -490,7 +490,7 @@ export default {
       ${!rows.length ? html`<div class="empty" style="margin:0">${ui.picture('guests')}<h2>${t('No one here')}</h2><p>${t('Try another name, or show everyone.')}</p><button class="btn ghost" type="button" data-act="clear">${t('Show everyone')}</button></div>` : html`<p class="muted small center" style="margin:0" aria-live="polite">${tn('{n} family', '{n} families', rows.length)}, ${people(rows.reduce((s, g) => s + (replyAt(g, F.cer) === 'coming' ? here(g) : size(g)), 0))}</p>`}
       ${rows.length > F.max && html`<button class="btn ghost" type="button" data-act="more" style="margin:0">${t('Show more ({n} left)', { n: rows.length - F.max })}</button>`}</section>
     </div><div>${!few && quick()}
-      <section><div class="h2row"><h2>${t('How they were invited')}</h2><button type="button" data-act="send">${t('Invite now')}</button></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(5.25rem,1fr));gap:8px">${hows.map((h) => box('how', h.k, h.n, h.l, F.how === h.k))}</div></section>
+      <section><div class="h2row"><h2>${t('How they were invited')}</h2><button type="button" data-act="send">${t('Invite now')}</button></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(var(--how,5.25rem),1fr));gap:8px">${hows.map((h) => box('how', h.k, h.n, h.l, F.how === h.k))}</div></section>
       ${attention(bySide(everyone))}${plates()}</div></div></main>`;
   },
   actions: {

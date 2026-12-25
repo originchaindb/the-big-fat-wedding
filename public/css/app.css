@@ -450,7 +450,7 @@ body:has(#page .foot-bar)>.toast{bottom:calc(var(--sb) + 92px)}.has-nav:has(#pag
 input[type=color]{-webkit-appearance:none;appearance:none;display:block;width:100%;height:52px;padding:0;border:0;border-radius:var(--r1);background:none;overflow:hidden;cursor:pointer;box-shadow:inset 0 0 0 1px var(--field)}
 input[type=color]::-webkit-color-swatch-wrapper{padding:0}input[type=color]::-webkit-color-swatch{border:0;border-radius:var(--r1)}input[type=color]::-moz-color-swatch{border:0;border-radius:var(--r1)}
 /* Tamil and Malayalam have very long words: on a small phone they get the room of the picture and of the padding. */
-@media(max-width:379px){html:is([lang^=ta],[lang^=ml]) a.flex>.row:first-child:not(:only-child){display:none}html:is([lang^=ta],[lang^=ml]) .chip{padding-inline:7px}}
+@media(max-width:379px){html:is([lang^=ta],[lang^=ml]) a.flex>.row:first-child:not(:only-child){display:none}html:is([lang^=ta],[lang^=ml]) .chip{padding-inline:7px}html:is([lang^=ta],[lang^=ml]) .grid3>.stat{flex:1 1 auto;min-width:max-content}html:is([lang^=ta],[lang^=ml]){--how:7rem}}
 @media(max-width:379px){.btn{padding-inline:12px;gap:8px}.btn.small{padding-inline:12px}html[lang^=en] .actions>.btn{white-space:nowrap}}
 
 /* small helpers */
