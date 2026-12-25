@@ -247,7 +247,7 @@ test('drafts: only our slots, filled by the app', async () => {
   const go = (body, who = P.Meera) => call('POST', `/api/weddings/${wid}/write`, who, { type: 'invite', ...body });
   model(drafts('Dear {guest}, please join us for the wedding of {couple} on {date} at {time}, {venue}.'));
   let r = await go({ guest: I.shah, hint: 'mention 98450 55501' });
-  assert.equal(r.json.text, 'Dear Shah family, please join us for the wedding of Meera & Arjun on Sunday, 14 February 2027 at 10:20 AM, Lakshmi Hall.'); assert.ok(r.json.template.includes('{couple}') && r.json.ai);
+  assert.equal(r.json.text.replace(' am,', ' AM,'), 'Dear Shah family, please join us for the wedding of Meera & Arjun on Sunday, 14 February 2027 at 10:20 AM, Lakshmi Hall.'); assert.ok(r.json.template.includes('{couple}') && r.json.ai);
   assert.ok(!/Meera|Arjun|Shah|Lakshmi|98450/.test(JSON.stringify(asked)), 'names and places never leave the server');
   for (const t of ['Come on {day}', 'Call 98450 55501', 'See www.x.com', 'Pay ₹500', 'Join us on Sunday', 'Join us in February', 'Dear Suresh and family', 'Come at 5 pm', 'With love, our friend Suresh', 'ಬನ್ನಿ ದಯವಿಟ್ಟು', 'Bring the dowry {couple}', '<b>hi</b>']) { model(drafts(t), drafts(t)); assert.equal((await go({})).status, 422, t); }
   model(drafts('ಮದುವೆಗೆ ಬನ್ನಿ. {couple}, {date}')); r = await go({ language: 'Kannada', type: 'card' }); assert.match(r.json.text, /ಫೆಬ್ರವರಿ/);

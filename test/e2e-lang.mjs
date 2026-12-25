@@ -1,11 +1,12 @@
 // Every language on a small phone (360 wide): nothing sticks out, no word is cut or broken in the middle, and long labels stay inside their buttons.
+//   WIDER=0.2 draws every letter that many pixels wider, as some computers do
 //   LANGS=ta,ml looks at some languages only    WIDTH=390 another width    WORDS=/folder also writes the Latin words left on each page
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { LANGUAGES } from '../public/js/i18n.js';
 import { fullPlan, is, newPerson, person } from './e2e-kit.mjs';
 
-const { LANGS, WIDTH = 360, WORDS, SHOTS } = process.env, only = LANGS?.split(',');
+const { LANGS, WIDTH = 360, WORDS, SHOTS, WIDER } = process.env, only = LANGS?.split(',');
 const PAGES = ['/', '/my', '/checklist', '/ceremonies', '/calendar', '/today', '/guests', '/family', '/vendors', '/purohit', '/seating', '/rooms', '/cards', '/dress', '/jewellery', '/shopping', '/food', '/gifts', '/budget', '/payments', '/photos', '/notes', '/explore', '/themes', '/ask', '/notifications', '/devices', '/move', '/settings', '/help', '/more', '/search', '/quotes', '/shagun', '/guest-photos', '/checkin', '/travel', '/sangeet', '/tree', '/help-now', '/after'];
 const VISITOR = ['/', '/start', '/explore', '/move', '/help', '/privacy', '/delete-account'];
 
@@ -45,7 +46,7 @@ export async function languages(t) {
     const visit = async (p, path, who = '') => {
       try { await p.open(path); await p.evaluate(() => document.fonts.ready); await p.waitForTimeout(60); note(who + path, await p.evaluate(look)); if (SHOTS) await p.screenshot({ path: join(SHOTS, `${code}-${WIDTH}-${(who + path).replace(/[0-9a-f-]{36}/g, 'one').replace(/\W+/g, '_') || 'home'}.png`), fullPage: true }); } catch (e) { bad.set(`${code} ${who}${path} ${String(e.message).split('\n')[0]}`, [path]); }
     };
-    const open = async (more) => { const p = await person(t, code, { viewport: { width: Number(WIDTH), height: 780 }, ...more }); await p.addInitScript((c) => localStorage.setItem('language', c), code); return p; };
+    const open = async (more) => { const p = await person(t, code, { viewport: { width: Number(WIDTH), height: 780 }, ...more }); await p.addInitScript((c) => localStorage.setItem('language', c), code); if (WIDER) await p.addInitScript((w) => { const s = new CSSStyleSheet(); s.replaceSync(`*{letter-spacing:${w}px!important}`); document.adoptedStyleSheets = [s]; }, WIDER); return p; };
     const p = await open({ token: owner.token });
     for (const path of [...PAGES, ...ones]) await visit(p, path);
     // Every form.
