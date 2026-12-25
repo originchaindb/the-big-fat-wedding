@@ -10,9 +10,10 @@ export const DATABASE_ID = (() => {
   return hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
 })();
 
-// people: { 'a@b.in': { second?: true, database?: true } } have an account already
+// people: { 'a@b.in': { second?: true, database?: true, work?: true, own?: false, later?: true } } have an account already. work: they are in their
+// employer's workspace too, which OriginChainDB takes when no workspace is named. own: false when they have none of their own. later: their database is in their second one.
 export async function startAccounts({ endpoint, token, people = {} }) {
-  const seen = [], sessions = new Map(), asked = new Map();
+  const [own, second, work] = [randomUUID(), randomUUID(), randomUUID()], seen = [], sessions = new Map(), asked = new Map();
   const no = (status, message, code = 'error') => { throw Object.assign(new Error(message), { status, code }); };
   const routes = {
     'GET /v1/terms/current': () => ({ msa: { version: '2026-07-28' } }),
@@ -26,13 +27,15 @@ export async function startAccounts({ endpoint, token, people = {} }) {
     'POST /v1/auth/signup/verify': ({ email, code }) => { if (asked.get(email) !== 'signup' || code !== '123456') no(401, 'invalid or expired code'); people[email] = {}; return session(email); },
     'POST /v1/auth/login/otp/verify': ({ email, code }) => { if (asked.get(email) !== 'login' || code !== '123456') no(401, 'invalid or expired code'); return session(email, people[email].second); },
     'POST /v1/auth/two-factor/verify': ({ code }, s) => { if (code !== '654321') no(401, 'That code is not right.'); s.waiting = false; return {}; },
-    'POST /v1/free/provision': (_, s) => { const p = mine(s); if (p.database) no(409, 'This account already has its free database.'); p.database = true; return { id: DATABASE_ID, endpoint, bearer_token: token }; },
-    'GET /v1/instances': (_, s) => (mine(s).database ? [{ id: randomUUID(), name: 'big one', compute_plan_id: 'other', status: 'running', endpoint }, { id: DATABASE_ID, name: 'my-free-db', compute_plan_id: 'free', status: 'running', endpoint }] : []),
-    [`POST /v1/instances/${DATABASE_ID}/rotate-bearer`]: (_, s) => { mine(s); return { instance: { id: DATABASE_ID, endpoint }, bearer_token: token }; },
+    'GET /v1/orgs': (_, s) => { const p = mine(s); return [...(p.own === false ? [] : [{ id: own, is_owner: true }, ...(p.later ? [{ id: second, is_owner: true }] : [])]), ...(p.work ? [{ id: work, is_owner: false }] : [])]; },
+    'POST /v1/free/provision': (_, s, org) => { const p = mine(s); at(p, org); if (p.database) no(409, 'This account already has its free database.'); p.database = true; return { id: DATABASE_ID, endpoint, bearer_token: token }; },
+    'GET /v1/instances': (_, s, org) => (mine(s).database && (at(mine(s), org), org === second || !mine(s).later) ? [{ id: randomUUID(), name: 'big one', compute_plan_id: 'other', status: 'running', endpoint }, { id: DATABASE_ID, name: 'my-free-db', compute_plan_id: 'free', status: 'running', endpoint }] : []),
+    [`POST /v1/instances/${DATABASE_ID}/rotate-bearer`]: (_, s, org) => { at(mine(s), org); if (mine(s).later && org !== second) no(404, 'not found'); return { instance: { id: DATABASE_ID, endpoint }, bearer_token: token }; },
     'POST /v1/auth/signout': (_, s) => { sessions.delete(s?.id); return {}; },
   };
   const session = (email, second = false) => { const s = { id: randomUUID(), email, waiting: second }; sessions.set(s.id, s); return Object.assign(second ? { second_step_required: true } : { user: {} }, { [cookie]: s.id }); };
   const mine = (s) => { if (!s || s.waiting) no(401, 'please sign in'); return people[s.email]; };
+  const at = (p, org) => { if (org !== own && !(p.later && org === second)) no(400, 'this is not a workspace of their own'); };
   const cookie = Symbol('cookie');
   const server = http.createServer(async (req, res) => {
     const parts = []; for await (const c of req) parts.push(c);
@@ -41,7 +44,7 @@ export async function startAccounts({ endpoint, token, people = {} }) {
     const send = (status, value, headers = {}) => { res.writeHead(status, { 'content-type': 'application/json', ...headers }); res.end(JSON.stringify(value)); };
     try {
       if (!routes[name]) no(404, 'not found');
-      const out = routes[name](body, sessions.get(/oc_session=([^;]+)/.exec(req.headers.cookie || '')?.[1]));
+      const out = routes[name](body, sessions.get(/oc_session=([^;]+)/.exec(req.headers.cookie || '')?.[1]), req.headers['x-oc-org']);
       send(200, out, out[cookie] ? { 'set-cookie': `oc_session=${out[cookie]}; Path=/; HttpOnly; Secure; SameSite=Lax` } : {});
     } catch (e) { send(e.status || 500, { error: { code: e.code, message: e.message } }); }
   });

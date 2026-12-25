@@ -58,6 +58,14 @@ test('an account that is there already, also with an authenticator app and a dat
   assert.deepEqual(await me.renewKey(DATABASE_ID), { url: local.env.OC_URL, token: TOKEN });
 });
 
+test('the database is always in a workspace of their own', async (t) => {
+  const a = await accounts(t, { 'work@example.com': { work: true }, 'two@example.com': { database: true, later: true, work: true }, 'guest@example.com': { work: true, own: false } });
+  const inside = async (email) => { const me = createAccount({ api: a.api }); await me.sendCode({ email, name: 'Asha' }); await me.enterCode('123456'); return me; };
+  assert.deepEqual(await (await inside('work@example.com')).freeDatabase(), { url: local.env.OC_URL, token: TOKEN });
+  const two = await inside('two@example.com'); assert.deepEqual(await two.freeDatabase(), { held: { id: DATABASE_ID, name: 'my-free-db' } }); assert.deepEqual(await two.renewKey(DATABASE_ID), { url: local.env.OC_URL, token: TOKEN });
+  const before = a.seen.filter((x) => x.name.includes('provision')).length; await assert.rejects((await inside('guest@example.com')).freeDatabase(), /workspace of your own/); assert.equal(a.seen.filter((x) => x.name.includes('provision')).length, before, 'nothing is made at their employer’s');
+});
+
 test('no internet is said in words', async () => {
   const me = createAccount({ fetch: async () => { throw new TypeError('fetch failed'); } });
   await assert.rejects(me.sendCode({ email: 'a@example.com', name: 'Asha' }), /did not answer/);

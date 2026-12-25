@@ -83,12 +83,12 @@ export function connectionStore(env = process.env) {
 export function createAccount({ api = API, fetch = globalThis.fetch } = {}) {
   let cookies = new Map();
 
-  async function call(method, path, body, { timeout = TIMEOUT, jar = cookies } = {}) {
+  async function call(method, path, body, { timeout = TIMEOUT, jar = cookies, org } = {}) {
     let res, raw;
     try {
       res = await fetch(api + path, {
         method, redirect: 'error', signal: AbortSignal.timeout(timeout),
-        headers: { accept: 'application/json', ...(body ? { 'content-type': 'application/json' } : {}), ...(jar.size ? { cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; ') } : {}) },
+        headers: { accept: 'application/json', ...(body ? { 'content-type': 'application/json' } : {}), ...(org ? { 'x-oc-org': org } : {}), ...(jar.size ? { cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; ') } : {}) },
         body: body && JSON.stringify(body),
       });
       raw = await res.text();
@@ -106,7 +106,13 @@ export function createAccount({ api = API, fetch = globalThis.fetch } = {}) {
     return json;
   }
 
-  let pending = null;   // { email, name, password?, isNew }
+  let pending = null, home = null;   // { email, name, password?, isNew }, and the workspace the database is in
+  // Only the person's own workspaces. Without a choice OriginChainDB takes one they were invited to, such as their employer's, and a wedding does not belong there.
+  const workspaces = async () => {
+    const mine = (await call('GET', '/v1/orgs')).filter((x) => x.is_owner).map((x) => x.id);
+    if (!mine.length) throw new LinkError('Your OriginChainDB account only works in someone else’s workspace. Make a workspace of your own there first, or use another email address.');
+    return mine;
+  };
   return {
     // Emails a code. A new address gets a new account; one that has an account signs in to it.
     async sendCode({ email, name }) {
@@ -141,20 +147,23 @@ export function createAccount({ api = API, fetch = globalThis.fetch } = {}) {
     },
     // { url, token } of a new free database, or { held: { id, name } } when the account has one: its key cannot be read again.
     async freeDatabase() {
+      const mine = await workspaces();
       try {
-        const got = await call('POST', '/v1/free/provision', {}, { timeout: KEY_TIMEOUT });
+        const got = await call('POST', '/v1/free/provision', {}, { timeout: KEY_TIMEOUT, org: mine[0] });
         if (!got.bearer_token) throw new LinkError(got.credentials || 'Your role in this OriginChainDB workspace may not see database keys. Please use an account of your own.');
         return { url: checkAddress(`${got.endpoint}/v1/tenants/${shortId(got.id)}`), token: checkToken(got.bearer_token) };
       } catch (e) {
         if (e.status !== 409) throw e;
-        const mine = (await call('GET', '/v1/instances?health=false')).find((x) => x.compute_plan_id === 'free' && x.status === 'running' && x.endpoint);
-        if (!mine) throw e;   // for example, it is in another workspace: what OriginChainDB said is the best answer
-        return { held: { id: mine.id, name: String(mine.name || 'free database').slice(0, 80) } };
+        for (const org of mine) {
+          const free = (await call('GET', '/v1/instances?health=false', null, { org })).find((x) => x.compute_plan_id === 'free' && x.status === 'running' && x.endpoint);
+          if (free) { home = org; return { held: { id: free.id, name: String(free.name || 'free database').slice(0, 80) } }; }
+        }
+        throw e;   // for example, it is being deleted: what OriginChainDB said is the best answer
       }
     },
     // Makes a new key for the free database the account already has. The old key stops working everywhere.
     async renewKey(id) {
-      const got = await call('POST', `/v1/instances/${encodeURIComponent(id)}/rotate-bearer`, {}, { timeout: KEY_TIMEOUT });
+      const got = await call('POST', `/v1/instances/${encodeURIComponent(id)}/rotate-bearer`, {}, { timeout: KEY_TIMEOUT, org: home });
       if (!got.bearer_token) throw new LinkError(got.credentials || 'Your role in this OriginChainDB workspace may not see database keys.');
       return { url: checkAddress(`${got.instance.endpoint}/v1/tenants/${shortId(got.instance.id)}`), token: checkToken(got.bearer_token) };
     },
