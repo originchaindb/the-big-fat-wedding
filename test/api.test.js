@@ -778,6 +778,6 @@ test('https sites get Secure cookies, HSTS and links on the public address', asy
     const r = await call('POST', '/api/start', { at: s.url, origin: 'https://plan.example.com', body: { name: 'A', contact: 'sec@example.com' } });
     assert.match(r.h.get('set-cookie'), /; Secure$/); assert.ok(r.h.get('strict-transport-security'));
     const { id } = (await call('POST', '/api/weddings', { at: s.url, token: r.json.token, body: W })).json;
-    assert.match((await call('POST', `/api/weddings/${id}/invites`, { at: s.url, token: r.json.token, body: { role: 'viewer', group: true } })).json.url, /^https:\/\/thebigfatwedding\.com\/join\//);
+    assert.match((await call('POST', `/api/weddings/${id}/invites`, { at: s.url, token: r.json.token, body: { role: 'viewer', group: true } })).json.url, /^https:\/\/plan\.example\.com\/join\//);
   } finally { s.stop(); }
 });
