@@ -24,17 +24,15 @@ npm start
 
 A setup page opens in your browser. If it does not, open the link that is shown in the terminal.
 
-<img src="docs/setup.png" width="300" align="right" alt="The setup page, with Continue with Google and a form for name and email">
+<img src="docs/setup.png" width="300" align="right" alt="The setup page, with Continue with Google">
 
-1. Choose **Continue with Google**, or type your name and email.
-2. Type the 6 numbers that OriginChainDB emails to you.
-3. That is all. The app makes your free database, adds its tables and opens.
+Choose **Continue with Google** and pick your account. That is all: your free database is made, and the planner opens with you signed in.
 
-With Google you sign in to OriginChainDB in a new tab, then come back and type the same Gmail address. The code by email proves to the app that the account is yours.
+No Google account, or not on your own computer? Choose **Use my email instead**. OriginChainDB emails you 6 numbers, and you type them on the same page. When the app does not run on the computer you are looking at, the page shows only this way, because Google can send you back only to an app on your own computer.
 
 Do you have a free database already? The app asks before it uses it. It must then make a new key, and other apps that use that database need the new key too. If you know the address and the key, you can type them instead, and nothing changes for the other apps.
 
-No computer at hand? Open your fork in **GitHub Codespaces** (Code, Codespaces, Create). It installs and starts by itself, and shows the same link in its terminal.
+No computer at hand? Open your fork in **GitHub Codespaces** (Code, Codespaces, Create). It installs and starts by itself, and shows the same link in its terminal. There you use your email.
 
 <br clear="right">
 
@@ -55,7 +53,8 @@ The app is in English. Hindi, Bengali, Gujarati, Kannada, Malayalam, Marathi, Pu
 
 | | |
 |---|---|
-| Your sign-in | Used once to make the database, then ended. The app never sees your Google password and does not keep the sign-in. |
+| With Google | You sign in at Google. OriginChainDB sends your browser back to the app with a code that is good once, and the app swaps it for the key. The app sees your name and email, never your password. |
+| With a code by email | The sign-in is used once to make the database, then ended. |
 | The key | Kept in `data/connection.json` on your computer. Only your user can read it, and git ignores it. |
 | The setup page | Works only with the link from your terminal, and only until the app is linked. |
 | Link again | Stop the app, then `npm run link` |

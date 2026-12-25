@@ -2,7 +2,8 @@
 const main = document.getElementById('main'), SIGN_UP = 'https://app.originchaindb.com/signup?src=big-fat-wedding', TERMS = 'https://app.originchaindb.com/legal/msa', PRIVACY = 'https://originchaindb.com/privacy';
 // The key is in the address, after the #. It stays there, so that the page can be loaded again.
 const key = location.hash.slice(1);
-let viaGoogle = false, typed = { name: '', email: '' }, state = null;
+let viaGoogle = false, oneClick = false, typed = { name: '', email: '' }, state = null;
+const here = location.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);   // the app runs on this computer
 
 async function call(name, body) {
   let res;
@@ -25,11 +26,21 @@ async function send(name, body) {
   for (const b of main.querySelectorAll('button')) { b.disabled = true; if (b.matches('.btn:not(.ghost)')) b.textContent = 'One moment…'; }
   const got = await call(name, body);
   main.ariaBusy = 'false';
+  if (got.go) return location.assign(got.go);
   show(got);
 }
+addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });   // back from Google with the back button
 
 const VIEWS = {
   details() {
+    if (oneClick && here) {
+      const google = button('', () => send('google', { from: location.origin }), 'btn google');
+      google.innerHTML = G; google.append('Continue with Google');
+      return [el('h2', {}, 'Start with Google'), el('p', {}, 'One click makes your free database and opens your planner. It is free and needs no card.'), google,
+        el('p', { className: 'fine' }, 'By continuing you accept the OriginChainDB ', link(TERMS, 'terms'), ' and ', link(PRIVACY, 'privacy policy'), '. Google shares your name and email address, for your OriginChainDB account and for this planner.'),
+        el('details', { open: !!state.error && /your email/.test(state.error) }, el('summary', {}, 'Use my email instead'), details('Email me a code')), paste()];
+    }
+    if (oneClick) return [el('h2', {}, 'Get your free database'), el('p', {}, 'It is made for you by OriginChainDB. It is free and needs no card.'), details('Email me a code'), paste()];   // Google sends people back only to their own computer
     if (!viaGoogle) {
       const google = el('a', { className: 'btn google', href: SIGN_UP, target: '_blank', rel: 'noopener', onclick: () => { viaGoogle = true; setTimeout(() => show({ step: 'details' }), 300); } });
       google.innerHTML = G; google.append('Continue with Google');
@@ -46,7 +57,7 @@ const VIEWS = {
     form((v) => send('code', v), field('code', 'Code', { autocomplete: 'one-time-code', maxLength: 40, className: 'code' }), button('Continue')), button('Start again', () => send('restart', {}), 'plain')],
   signedIn: () => [el('h2', {}, 'Your database is not ready yet'), el('p', {}, 'You are signed in. We could not make the database just now.'), button('Try again', () => send('again', {})), button('Start again', () => send('restart', {}), 'plain')],
   held: () => [el('h2', {}, 'You already have a free database'), el('p', {}, 'OriginChainDB gives one free database to each person. Yours is called ', el('b', {}, state.name), '. This app can use it. It adds its own tables and does not touch the others.'),
-    el('p', { className: 'warn' }, 'To link it, we must make a new key. Any other app that uses this database stops working until you give it the new key.'),
+    el('p', { className: 'warn' }, 'To link it, we must make a new key. Any other app that uses this database stops working until you give it the new key. If you made it just now, nothing else uses it yet.'),
     form((v) => send('renew', { sure: v.sure === 'on' }), tick('sure', 'Make a new key and use this database'), button('Link this database')),
     paste('I know its address and key'), button('Use another email', () => send('restart', {}), 'plain')],
   working: () => [el('div', { className: 'work' }, el('div', { className: 'spin' }), el('div', {}, el('h2', {}, 'Getting your planner ready'), el('p', { className: 'fine' }, 'This can take a minute, or a few when the database is new. Please keep the page open.')))],
@@ -63,12 +74,13 @@ const paste = (words = 'I already have a database address and key') => el('detai
 function show(next) {
   const moved = next.step !== state?.step;
   state = next;
+  if ('oneClick' in next) oneClick = next.oneClick;
   if (next.key === false) return main.replaceChildren(el('div', { className: 'setup' }, el('h2', {}, 'Open the setup link'), el('p', {}, 'Look in the terminal where you started the app. It shows a link that ends with a long key. Open that link here.'), el('p', { className: 'fine' }, 'This makes sure that only you can choose the database.')));
   const kept = !moved && Object.fromEntries([...main.querySelectorAll('input')].map((i) => [i.id || i.name, i.type === 'checkbox' ? i.checked : i.value]));
-  const open = !moved && main.querySelector('details')?.open;
+  const open = !moved && [...main.querySelectorAll('details')].map((d) => d.open);
   const box = el('div', { className: 'setup' }, next.error && el('p', { className: 'bad', role: 'alert' }, next.error), ...(VIEWS[next.step] || VIEWS.details)());
   for (const i of kept ? box.querySelectorAll('input') : []) { const v = kept[i.id || i.name]; if (v !== undefined) if (i.type === 'checkbox') i.checked = v; else i.value = v; }
-  if (open) { const d = box.querySelector('details'); if (d) d.open = true; }
+  for (const [i, d] of open ? box.querySelectorAll('details').entries() : []) d.open ||= open[i];
   main.replaceChildren(box);
   if (moved) box.querySelector('input.code')?.focus();
   if (next.error) box.querySelector('.bad').scrollIntoView({ block: 'nearest' });
@@ -78,8 +90,15 @@ function show(next) {
 async function look() { const got = await call('state'); if (got.lost) return opened(); if (got.step !== 'working' || got.error) show(got); else setTimeout(look, 1200); }
 // The same server stops the setup page and starts the app, which takes a moment.
 async function opened(n = 0) {
-  try { const r = await fetch('/healthz', { cache: 'no-store' }), v = await r.json(); if (v.ok && !v.setup) return location.replace('/'); } catch { /* between the two */ }
+  try { const r = await fetch('/healthz', { cache: 'no-store' }), v = await r.json(); if (v.ok && !v.setup) return location.replace(state.me ? await join(state.me) : '/'); } catch { /* between the two */ }
   if (n < 60) return setTimeout(() => opened(n + 1), 700);
   show({ step: 'done', error: 'The app did not open. Please look in the terminal, and start it again if it has stopped.' });
 }
+// Google told us the name and the email, so the planner need not ask. If this does not work, it asks.
+async function join({ name, email }) {
+  const device = await import('/js/pages/auth.js').then((m) => m.thisDevice(), () => undefined);
+  const res = await fetch('/api/start', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, contact: email, device }) }).catch(() => null);
+  return res?.ok ? '/start' : '/';
+}
+setTimeout(() => state || main.replaceChildren(el('div', { className: 'setup' }, el('p', { className: 'fine' }, 'One moment…'))), 400);   // OriginChainDB can be slow to answer
 call('state').then(show);

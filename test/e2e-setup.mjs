@@ -7,18 +7,18 @@ import { startAccounts } from './account.js';
 import { startLocal } from './stand-in.js';
 import { createDb } from '../server/db.js';
 import { createApp, statics } from '../server/index.js';
-import { createAccount } from '../server/originchaindb.js';
+import { createAccount, createGoogle } from '../server/originchaindb.js';
 import { createSetup } from '../server/setup.js';
 
 const TOKEN = 'a-pretend-database-key-1234', dir = join(fileURLToPath(new URL('..', import.meta.url)), 'public');
 const listen = (s, port = 0) => new Promise((r) => s.listen(port, '127.0.0.1', () => r(s.address().port)));
 
 // Opens the setup page with a pretend OriginChainDB behind it. When it is done, the app starts on the same port, as it does in real life.
-async function open(t, { people, width = 390, height = 844, dark } = {}) {
-  const local = await startLocal({ token: TOKEN }), a = await startAccounts({ endpoint: local.url, token: TOKEN, people });
+async function open(t, { people, google, width = 390, height = 844, dark } = {}) {
+  const local = await startLocal({ token: TOKEN }), a = await startAccounts({ endpoint: local.url, token: TOKEN, people, google });
   let db, port, app;
   const swap = async () => { if (app) return; app = createApp({ db, buildPlan: () => [], personalList: () => [], env: {}, mail: { ready: false } }); await new Promise((r) => { setup.close(r); setup.closeAllConnections(); }); await listen(app, port); };
-  const setup = createSetup({ account: createAccount({ api: a.api }), serve: statics(dir), onDone: swap, link: async (c) => { db = createDb(c); await db.init(); } });
+  const setup = createSetup({ account: createAccount({ api: a.api }), google: createGoogle({ api: a.api, home: a.api }), serve: statics(dir), onDone: swap, link: async (c) => { db = createDb(c); await db.init(); } });
   port = await listen(setup);
   const context = await browser.newContext({ viewport: { width, height }, colorScheme: dark ? 'dark' : 'light' }), page = await context.newPage();
   await context.route(/originchaindb\.com/, (r) => r.fulfill({ contentType: 'text/html', body: '<title>OriginChainDB</title>' }));
@@ -31,7 +31,7 @@ async function open(t, { people, width = 390, height = 844, dark } = {}) {
   };
   const relink = async () => {   // npm run link
     await new Promise((r) => { app.close(r); app.closeAllConnections(); });
-    app = createSetup({ account: createAccount({ api: a.api }), serve: statics(dir), link: async () => {} }); await listen(app, port); return app;
+    app = createSetup({ account: createAccount({ api: a.api }), google: createGoogle({ api: a.api, home: a.api }), serve: statics(dir), link: async () => {} }); await listen(app, port); return app;
   };
   return { page, context, a, base, wide, relink, async close() { await context.close(); for (const s of [app, setup]) { s?.closeAllConnections(); s?.close(); } await a.close(); await local.close(); } };
 }
@@ -50,6 +50,29 @@ export async function setupDetails(t) {
     await page.waitForURL(`${s.base}/`, { timeout: 15_000 }); await page.getByRole('heading', { level: 1 }).first().waitFor();
     await s.close();
   }
+}
+
+// One click: Google, the database, the account in the planner, and the first question about the wedding.
+export async function setupOneClick(t) {
+  for (const size of [{}, { width: 1280, height: 800, dark: true }]) {
+    const s = await open(t, { ...size, google: { email: 'asha.rao@example.com', name: 'Asha Rao' } }), { page } = s;
+    await heading(page, 'Start with Google'); await s.wide('one-click');
+    await page.getByText('Use my email instead').click(); await page.getByLabel('Your name').waitFor();
+    await page.getByRole('button', { name: 'Continue with Google' }).click();
+    await page.waitForURL(`${s.base}/start**`, { timeout: 20_000 }); await page.getByRole('heading', { level: 1 }).first().waitFor();
+    assert.ok(!page.url().includes('#')); await page.getByText('The bride', { exact: true }).waitFor();   // who are you in this wedding: name and contact are not asked
+    const me = await page.evaluate(() => fetch('/api/me').then((r) => r.json())); assert.deepEqual([me.user.name, me.user.email], ['Asha Rao', 'asha.rao@example.com']);
+    if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `after-one-click-${size.width || 390}.png`) });
+    await s.close();
+  }
+  const s = await open(t, { people: { 'asha.rao@example.com': { database: true } }, google: { email: 'asha.rao@example.com', name: 'Asha' } }), { page } = s;
+  await page.getByRole('button', { name: 'Continue with Google' }).click(); await heading(page, 'You already have a free database');
+  await page.getByRole('button', { name: 'Use another email' }).click(); await heading(page, 'Start with Google');   // still one click
+  await page.getByRole('button', { name: 'Continue with Google' }).click(); await heading(page, 'You already have a free database'); await s.wide('held-google');
+  await page.getByRole('checkbox').check(); await page.getByRole('button', { name: 'Link this database' }).click(); await page.waitForURL(`${s.base}/`, { timeout: 15_000 });
+  await s.context.clearCookies(); assert.equal((await fetch(`${s.base}/setup/google?state=x`, { redirect: 'manual' })).headers.get('location'), '/'); await s.close();
+  const no = await open(t, { google: { email: 'asha.rao@example.com', error: 'link_needed' } });
+  await no.page.getByRole('button', { name: 'Continue with Google' }).click(); await no.page.getByRole('alert').getByText('Use your email below').waitFor(); await no.page.getByLabel('Your name').waitFor(); await no.wide('one-click-email'); await no.close();
 }
 
 export async function setupGoogle(t) {

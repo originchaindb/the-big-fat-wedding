@@ -4,22 +4,23 @@
 // printed only in the terminal, inside the link. After the # it never reaches a server log.
 import http from 'node:http';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { LinkError, checkAddress, checkToken, createAccount } from './originchaindb.js';
+import { LinkError, checkAddress, checkToken, createAccount, createGoogle } from './originchaindb.js';
 
 const sha = (s) => createHash('sha256').update(String(s)).digest();
 const EMAIL = /^[^\s@]{1,64}@[^\s@]+\.[^\s@]{2,}$/;
+const HERE = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?$/;   // one click works only when the browser and this server are on one computer
 
 // link({ url, token }, isNew) makes the tables and saves the link. isNew: the key was made just now and is never shown again, so it is saved first, before anything waits.
 // check() throws a LinkError when there is no place to save a key. It runs before a key is made.
 // patience: how long, in ms, a database may refuse a key that was made just now. It can need some minutes to hear of it.
 // onDone runs when the tables are there and the page has been told, or a few seconds later if nobody is looking.
-export function createSetup({ link, serve, headers = () => {}, account = createAccount(), key = randomBytes(18).toString('base64url'), onDone = () => {}, linger = 5000, check = () => {}, patience = 180_000, pause = 5000 }) {
-  let state = { step: 'details' }, linked = null, held = null, busy = false;
+export function createSetup({ link, serve, headers = () => {}, account = createAccount(), google = createGoogle(), key = randomBytes(18).toString('base64url'), onDone = () => {}, linger = 5000, check = () => {}, patience = 180_000, pause = 5000 }) {
+  let state = { step: 'details' }, linked = null, held = null, busy = null, me = null, source = account;   // busy: ends with the step that runs now. source: how the person came in
   const wanted = sha(key);
 
   async function tables() {
     state = { step: 'working' };
-    for (const until = Date.now() + patience; ;) try { await link(linked, linked.isNew); state = { step: 'done' }; setTimeout(onDone, linger); return; } catch (e) {
+    for (const until = Date.now() + patience; ;) try { await link(linked, linked.isNew); state = { step: 'done', ...(me && { me }) }; setTimeout(onDone, linger); return; } catch (e) {
       const refused = e?.status === 401 || e?.status === 403;
       if (refused && linked.isNew && Date.now() + pause < until) { await new Promise((r) => setTimeout(r, pause)); continue; }
       console.error('Setup: the tables could not be made:', e?.message);
@@ -34,19 +35,44 @@ export function createSetup({ link, serve, headers = () => {}, account = createA
   const go = (connection) => { linked = connection; state = { step: 'working' }; tables(); };
   const finish = async (get) => {
     check();
-    const got = await get();
+    const { me: who, ...got } = await get();
     if (got.held) { held = got.held; state = { step: 'held', name: held.name }; return; }
+    me = !held && who?.name && who.email ? who : null;   // a new database has no people yet, so the planner need not ask who this is
     go({ ...got, isNew: true });   // saves the key first
-    account.signOut();
+    source.signOut();
   };
+  // The browser is back from Google. It sees the page at once, and the page waits.
+  async function arrive(get) {
+    while (busy) await busy;   // another tab may be making a database just now
+    if (['working', 'done'].includes(state.step) || (state.step === 'retry' && linked.isNew)) return;   // there is one already
+    const was = { state, source, held };
+    source = google; held = null; state = { step: 'working' };
+    try { await finish(get); } catch (e) {
+      if (!(e instanceof LinkError)) console.error('Setup failed:', e?.message);
+      ({ source, held } = was);
+      state = was.state.step === 'details' ? { step: 'details', error: e instanceof LinkError ? e.message : 'Something went wrong. Please try again.' } : was.state;   // whoever went on with the email meanwhile is not disturbed
+    }
+  }
+  // What the page is told. The question comes first, because the state can change while it waits.
+  const tell = async (more) => { const oneClick = state.step === 'details' && await google.offered(); return { ...state, ...(state.step === 'details' && { oneClick }), ...more }; };
 
   const steps = {
+    // Where to send the browser. from: the address it sees this page at.
+    async google({ from = '' }) {
+      if (state.step !== 'details') throw new LinkError('Please start again.');
+      if (!HERE.test(from)) throw new LinkError('This works only on the computer that runs the app. Please use your email.');
+      check();
+      const go = await google.begin(`${from}/setup/google`);
+      state = { step: 'details' };   // an old message is not shown again
+      return { go };
+    },
     async start({ email = '', name = '', terms }) {
       email = String(email).trim(); name = String(name).replace(/\s+/g, ' ').trim();
       if ([...name].length < 2 || name.length > 80) throw new LinkError('Please type your name.');
       if (!EMAIL.test(email) || email.length > 200) throw new LinkError('Please check the email address.');
       if (terms !== true) throw new LinkError('Please read and accept the OriginChainDB terms first.');
       const { isNew } = await account.sendCode({ email, name });
+      source = account;
       state = { step: 'code', email, isNew };
     },
     async code({ code = '' }) {
@@ -68,10 +94,10 @@ export function createSetup({ link, serve, headers = () => {}, account = createA
     },
     async renew({ sure }) {
       if (state.step !== 'held' || sure !== true) throw new LinkError('Please tick the box first.');
-      await finish(() => account.renewKey(held.id));
+      try { await finish(() => source.renewKey(held.id)); } catch (e) { if (source === google) state = { step: 'details' }; throw e; }   // its code is used up
     },
-    async paste({ url = '', token = '' }) { go({ url: checkAddress(url), token: checkToken(token) }); account.signOut(); },
-    async restart() { if (state.step === 'done') throw new LinkError('This app is already linked.'); account.signOut(); held = linked = null; state = { step: 'details' }; },
+    async paste({ url = '', token = '' }) { const typed = { url: checkAddress(url), token: checkToken(token) }; me = null; go(typed); account.signOut(); },   // that database can have people
+    async restart() { if (state.step === 'done') throw new LinkError('This app is already linked.'); source.signOut(); held = linked = me = null; state = { step: 'details' }; },
   };
 
   const read = async (req) => {
@@ -92,23 +118,28 @@ export function createSetup({ link, serve, headers = () => {}, account = createA
         if (!timingSafeEqual(sha(req.headers['x-setup-key'] || ''), wanted)) return json(403, { error: 'Please open the setup link that is shown in the terminal.', key: false });   // 144 random bits: nobody guesses it
         const name = path.slice(11);
         if (req.method === 'GET' && name === 'state') {
-          json(200, state);
-          if (state.step === 'done') res.once('finish', onDone);
-          return;
+          const now = busy && state.step === 'signedIn' ? { step: 'working' } : await tell();   // its database is being made
+          if (now.step === 'done') res.once('finish', onDone);
+          return json(200, now);
         }
         if (req.method !== 'POST' || !Object.hasOwn(steps, name)) return json(404, { error: 'Not found' });
         if (!/^application\/json\b/i.test(req.headers['content-type'] || '')) return json(415, { error: 'Please send JSON.' });
         const body = await read(req);
         if (busy || state.step === 'working') return json(409, { error: 'One moment, we are still working on the last step.' });
-        busy = true;
-        try { await steps[name](body); return json(200, state); } catch (e) {
-          if (!(e instanceof LinkError)) throw e;
-          return json(400, { ...state, error: e.message });
-        } finally { busy = false; }
+        let free; busy = new Promise((r) => { free = r; });
+        let more, bad;
+        try { more = await steps[name](body); } catch (e) { if (!(e instanceof LinkError)) throw e; bad = { error: e.message }; } finally { busy = null; free(); }
+        return json(bad ? 400 : 200, await tell(bad || more));
       }
       if (path === '/api' || path.startsWith('/api/')) return json(503, { error: 'This app is not set up yet.' });
       // Only what the setup page needs, and the worker of a browser that has used the app before. Every other address goes to the page.
       if (/^\/(sw\.js|setup\/setup\.(js|css)|css\/[\w.-]+|fonts\/[\w.-]+|icons\/[\w.-]+|manifest\.webmanifest)$/.test(path)) return await serve(req, res, path);
+      if (path === '/setup/google' && req.method === 'GET') {
+        // The state is a secret of ours that only the browser of the person with the setup key was given. So it gets the key back.
+        const get = google.returned(new URL(req.url, 'http://x').searchParams);
+        if (get) arrive(get);
+        res.writeHead(302, { location: get ? `/setup#${key}` : '/setup' }); return res.end();
+      }
       if (path === '/setup' || path === '/setup/') return await serve(req, res, '/setup/index.html');
       res.writeHead(302, { location: '/setup' }); res.end();
     } catch (e) {

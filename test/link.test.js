@@ -7,7 +7,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createDb, pacer } from '../server/db.js';
-import { checkAddress, checkToken, connectionStore, createAccount, shortId } from '../server/originchaindb.js';
+import { checkAddress, checkToken, connectionStore, createAccount, createGoogle, shortId } from '../server/originchaindb.js';
 import { createSetup } from '../server/setup.js';
 import { codespace } from '../server/index.js';
 import { DATABASE_ID, startAccounts } from './account.js';
@@ -17,7 +17,7 @@ const TOKEN = 'a-pretend-database-key-1234';
 let local, dir;
 before(async () => { local = await startLocal({ token: TOKEN }); dir = mkdtempSync(join(tmpdir(), 'wedding-')); });
 after(async () => { await local.close(); rmSync(dir, { recursive: true }); });
-const accounts = async (t, people) => { const a = await startAccounts({ endpoint: local.url, token: TOKEN, people }); t.after(() => a.close()); return a; };
+const accounts = async (t, people, google) => { const a = await startAccounts({ endpoint: local.url, token: TOKEN, people, google }); t.after(() => a.close()); return a; };
 const until = async (get, ms = 10_000) => { for (const end = Date.now() + ms; ;) { const v = await get(); if (v) return v; if (Date.now() > end) throw new Error('waited too long'); await new Promise((r) => setTimeout(r, 25)); } };
 
 test('the address of a database', () => {
@@ -71,13 +71,14 @@ test('no internet is said in words', async () => {
   await assert.rejects(me.sendCode({ email: 'a@example.com', name: 'Asha' }), /did not answer/);
 });
 
-async function setup(t, { people, link = async () => {}, ...more } = {}) {
-  const a = await accounts(t, people), done = [];
-  const s = createSetup({ account: createAccount({ api: a.api }), link, linger: 20, pause: 10, ...more, onDone: () => done.push(1), serve: async (req, res, path) => { res.writeHead(200); res.end(path); } });
+async function setup(t, { people, google, link = async () => {}, ...more } = {}) {
+  const a = await accounts(t, people, google), done = [];
+  const s = createSetup({ account: createAccount({ api: a.api }), google: createGoogle({ api: a.api, home: a.api }), link, linger: 20, pause: 10, ...more, onDone: () => done.push(1), serve: async (req, res, path) => { res.writeHead(200); res.end(path); } });
   await new Promise((r) => s.listen(0, '127.0.0.1', r)); t.after(() => { s.closeAllConnections(); s.close(); });
   const base = `http://127.0.0.1:${s.address().port}`;
   const call = async (name, body, key = s.key) => { const r = await fetch(`${base}/setup/api/${name}`, { method: body ? 'POST' : 'GET', headers: { 'x-setup-key': key, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body && JSON.stringify(body) }); return { status: r.status, ...(await r.json()) }; };
-  return { a, base, call, done, settled: () => until(async () => { const v = await call('state'); return v.step !== 'working' && v; }) };
+  // sent: what was sent about a person. Whether one click is offered is asked before.
+  return { a, base, call, done, key: s.key, sent: () => a.seen.filter((x) => x.name !== 'GET /v1/auth/google'), settled: () => until(async () => { const v = await call('state'); return v.step !== 'working' && v; }) };
 }
 const HER = { name: 'Asha', email: 'asha@example.com', terms: true };
 
@@ -85,7 +86,7 @@ test('the setup page, from a name to a linked database', async (t) => {
   const links = [], s = await setup(t, { link: async (c, isNew) => links.push([c, isNew]) });
   assert.equal((await s.call('state')).step, 'details');
   for (const [body, words] of [[{ ...HER, name: ' ' }, /name/], [{ ...HER, email: 'asha' }, /email/], [{ ...HER, terms: false }, /terms/], [{ ...HER, terms: 'on' }, /terms/]]) { const r = await s.call('start', body); assert.equal(r.status, 400); assert.match(r.error, words); }
-  assert.equal(s.a.seen.length, 0, 'nothing is sent before the person agrees');
+  assert.deepEqual(s.sent(), [], 'nothing is sent before the person agrees');
   const sent = await s.call('start', HER); assert.deepEqual([sent.step, sent.email, sent.isNew], ['code', 'asha@example.com', true]);
   assert.match((await s.call('code', { code: '12' })).error, /6 numbers/); const bad = await s.call('code', { code: '000 000' }); assert.equal(bad.step, 'code'); assert.match(bad.error, /not right/);
   assert.match((await s.call('code', { code: '123 456' })).step, /working|done/);
@@ -103,6 +104,74 @@ test('a database that is there is linked only after a yes', async (t) => {
   await s.call('renew', { sure: true }); assert.equal((await s.settled()).step, 'done'); assert.equal(links.length, 1);
 });
 
+// Presses Continue with Google and follows the browser until it is back on the setup page.
+async function click(s) {
+  const { go } = await s.call('google', { from: s.base }); let at = go;
+  for (let i = 0; i < 3; i++) { const r = await fetch(at, { redirect: 'manual' }), to = r.headers.get('location'); if (!to) break; at = new URL(to, at).href; if (new URL(at).pathname === '/setup') break; }
+  return { go, at };
+}
+test('one click with Google, and the planner knows who it is', async (t) => {
+  const links = [], s = await setup(t, { google: { email: 'asha.rao@example.com', name: 'Asha Rao' }, link: async (c, isNew) => links.push([c, isNew]) });
+  assert.deepEqual(await s.call('state'), { status: 200, step: 'details', oneClick: true });
+  for (const from of ['https://a.example', 'http://a.example:8080', 'http://localhost:8080/x', 'http://localhost.a.example', '', 5]) assert.match((await s.call('google', { from })).error, /on the computer that runs the app/);
+  const { go, at } = await click(s), sent = new URL(go).searchParams;
+  assert.equal(sent.get('redirect_uri'), `${s.base}/setup/google`); assert.equal(at, `${s.base}/setup#${s.key}`, 'the code is gone from the address, and the setup key is back');
+  assert.ok(!go.includes(s.key), 'the setup key stays here');
+  const end = await s.settled(); assert.deepEqual([end.step, end.me], ['done', { name: 'Asha Rao', email: 'asha.rao@example.com' }]); assert.deepEqual(links, [[{ url: local.env.OC_URL, token: TOKEN, isNew: true }, true]]);
+  assert.ok(!JSON.stringify(end).includes(TOKEN)); assert.ok(!s.a.seen.some((x) => /signup|otp/.test(x.name)));
+});
+test('one click finds the database that is there, and asks before it makes a new key', async (t) => {
+  const links = [], s = await setup(t, { people: { 'asha.rao@example.com': { database: true } }, google: { email: 'asha.rao@example.com', name: 'Asha' }, link: async (c) => links.push(c) }), keys = () => s.a.seen.filter((x) => x.body.new_key).length;
+  await click(s); const held = await s.settled(); assert.deepEqual([held.step, held.name], ['held', 'my-free-db']); assert.match((await s.call('renew', {})).error, /tick/); assert.deepEqual([links.length, keys()], [0, 0]);
+  await s.call('renew', { sure: true }); const end = await s.settled(); assert.deepEqual([end.step, end.me, links.length, keys()], ['done', undefined, 1, 1], 'a planner that is there already knows its people');
+});
+test('one click that does not work says why, and the other ways are there', async (t) => {
+  const google = { email: 'asha.rao@example.com', error: 'link_needed' }, s = await setup(t, { google });
+  await click(s); let now = await s.settled(); assert.deepEqual([now.step, now.oneClick], ['details', true]); assert.match(now.error, /already.*your email/);
+  for (const [error, words] of [['cancelled', /closed the Google page/], ['constructor', /did not let us in/]]) { google.error = error; await click(s); now = await s.settled(); assert.equal(now.step, 'details'); assert.match(now.error, words); }
+  // Someone else's way back: no key for them, and nothing happens. Nor a second time for ours.
+  delete google.error; const { go } = await s.call('google', { from: s.base }), back = (await fetch(go, { redirect: 'manual' })).headers.get('location'), get = async (u) => (await fetch(u, { redirect: 'manual' })).headers.get('location');
+  assert.equal(await get(`${s.base}/setup/google?code=x&state=${'a'.repeat(43)}`), '/setup'); assert.equal(await get(`${s.base}/setup/google`), '/setup'); now = await s.call('state'); assert.deepEqual([now.step, now.error], ['details', undefined], 'an old message is not shown again');
+  assert.equal(await get(back), `/setup#${s.key}`); assert.equal(await get(back), '/setup'); assert.equal((await s.settled()).step, 'done');
+  // No place for a key: said before the person goes to Google.
+  const file = join(dir, 'b-file'); writeFileSync(file, ''); const full = await setup(t, { google, check: connectionStore({ DATA_DIR: join(file, 'data') }).check });
+  assert.match((await full.call('google', { from: full.base })).error, /cannot write in the folder/);
+  const off = await setup(t); assert.equal((await off.call('state')).oneClick, false);
+  // A service that does not answer is not asked at every look.
+  let n = 0, at = 0; const flaky = createGoogle({ now: () => at, fetch: async () => { if (!n++) throw new Error('no internet'); return Response.json({ apps: true }); } });
+  assert.deepEqual([await flaky.offered(), await flaky.offered(), n], [false, false, 1]); at = 10_001; assert.deepEqual([await flaky.offered(), await flaky.offered(), n], [true, true, 2]);
+  // A way back that is too old, or only looked at.
+  const slow = createGoogle({ now: () => at, fetch: async () => Response.json({ msa: { version: '1' } }) }), trip = async () => new URLSearchParams({ code: 'x', state: new URL(await slow.begin('http://localhost:1/setup/google')).searchParams.get('state') });
+  let q = await trip(); at += 19 * 60_000; assert.equal(typeof slow.returned(q), 'function'); q = await trip(); at += 21 * 60_000; assert.equal(slow.returned(q), null);
+  const look = await setup(t, { google }), way = (await fetch((await look.call('google', { from: look.base })).go, { redirect: 'manual' })).headers.get('location');
+  assert.equal((await fetch(way, { method: 'HEAD', redirect: 'manual' })).headers.get('location'), '/setup'); assert.equal((await fetch(way, { redirect: 'manual' })).headers.get('location'), `/setup#${look.key}`);
+});
+test('one click stays there after a new start', async (t) => {
+  const google = { email: 'asha.rao@example.com', name: 'Asha' }, s = await setup(t, { people: { 'asha.rao@example.com': { database: true } }, google });
+  await click(s); assert.equal((await s.settled()).step, 'held'); const fresh = await s.call('restart', {}); assert.deepEqual([fresh.step, fresh.oneClick], ['details', true]);
+  await click(s); assert.equal((await s.settled()).step, 'held'); s.a.codes.clear();
+  const late = await s.call('renew', { sure: true }); assert.deepEqual([late.status, late.step, late.oneClick], [400, 'details', true]); assert.match(late.error, /expired/);
+  assert.equal((await s.call('google', { from: s.base })).oneClick, true);
+});
+test('two tabs never link two databases', async (t) => {
+  // The email way is making a database when the browser comes back from Google.
+  let ready; const links = [], mine = { url: local.env.OC_URL, token: TOKEN }, account = { sendCode: async () => ({ isNew: true }), enterCode: async () => ({ second: false }), freeDatabase: () => new Promise((r) => { ready = () => r(mine); }), signOut() {} };
+  const google = { email: 'asha.rao@example.com', name: 'Asha' }, s = await setup(t, { google, account, link: async (c) => links.push(c) });
+  const { go } = await s.call('google', { from: s.base }); await s.call('start', HER); const code = s.call('code', { code: '123456' }); await until(() => ready);
+  assert.equal((await s.call('state')).step, 'working', 'the other tab waits too');
+  const back = (await fetch(go, { redirect: 'manual' })).headers.get('location'); assert.equal((await fetch(back, { redirect: 'manual' })).status, 302);
+  ready(); await code; assert.equal((await s.settled()).step, 'done'); assert.equal(links.length, 1); assert.ok(!s.a.seen.some((x) => x.name.endsWith('/connect')), 'the second one is not even made');
+  // A tab that gives up at Google does not disturb the one that waits for a code.
+  const two = await setup(t, { google: { ...google, error: 'cancelled' } }), trip = (await two.call('google', { from: two.base })).go; await two.call('start', HER);
+  await fetch((await fetch(trip, { redirect: 'manual' })).headers.get('location'), { redirect: 'manual' }); assert.deepEqual(await two.settled(), { status: 200, step: 'code', email: 'asha@example.com', isNew: true });
+});
+test('a typed database can have people, so nobody is added to it', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  let bad = true; const s = await setup(t, { google: { email: 'asha.rao@example.com', name: 'Asha' }, link: async () => { if (bad) throw new Error('asleep'); } });
+  await click(s); assert.equal((await s.settled()).step, 'retry'); bad = false;
+  await s.call('paste', { url: local.env.OC_URL, token: TOKEN }); const end = await s.settled(); assert.deepEqual([end.step, end.me], ['done', undefined]);
+});
+
 test('only the person with the link can set up', async (t) => {
   const s = await setup(t);
   assert.deepEqual(await (await fetch(`${s.base}/healthz`)).json(), { ok: true, setup: true }); assert.equal((await fetch(`${s.base}/api/me`)).status, 503);
@@ -110,7 +179,7 @@ test('only the person with the link can set up', async (t) => {
   assert.equal(await (await fetch(`${s.base}/setup`)).text(), '/setup/index.html'); assert.equal((await fetch(`${s.base}/js/app.js`, { redirect: 'manual' })).status, 302);
   assert.equal((await s.call('nothing', {})).status, 404); assert.equal((await s.call('constructor', {})).status, 404);
   for (let i = 0; i < 25; i++) assert.equal((await s.call('start', HER, i % 2 ? 'wrong' : '')).status, 403);
-  assert.equal((await s.call('state')).step, 'details', 'strangers cannot lock the owner out'); assert.equal(s.a.seen.length, 0);
+  assert.equal((await s.call('state')).step, 'details', 'strangers cannot lock the owner out'); assert.deepEqual(s.sent(), []);
   assert.equal(await (await fetch(`${s.base}/sw.js`)).text(), '/sw.js', 'a browser that has used the app gets the newest worker');
 });
 

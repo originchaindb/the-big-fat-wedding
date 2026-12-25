@@ -1,9 +1,9 @@
 // Links this app to a free OriginChainDB database, and remembers the link.
 //
-// The person proves who they are with a code that OriginChainDB emails to them. This works for a new account, for an
-// account made with "Continue with Google", and for any other. We never ask for a password and never keep the sign-in:
-// it is used once, to get the address and the key of their own free database, and then it is ended.
-import { randomBytes } from 'node:crypto';
+// With Google it is one click, on the person's own computer: see createGoogle below. Everywhere else, and for everyone
+// without Google, the person proves who they are with a code that OriginChainDB emails to them. We never ask for a
+// password and never keep the sign-in: it is used once, to get the address and the key of their own free database.
+import { createHash, randomBytes } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
@@ -78,12 +78,11 @@ export function connectionStore(env = process.env) {
   };
 }
 
-// ---------- signing in, once ----------
+// ---------- asking OriginChainDB ----------
 
-export function createAccount({ api = API, fetch = globalThis.fetch } = {}) {
-  let cookies = new Map();
-
-  async function call(method, path, body, { timeout = TIMEOUT, jar = cookies, org } = {}) {
+// jar: the cookies of a sign-in. cookies() gives them for a call that does not bring its own. org: the workspace that is meant.
+const caller = (api, fetch, cookies = () => new Map()) =>
+  async function call(method, path, body, { timeout = TIMEOUT, jar = cookies(), org } = {}) {
     let res, raw;
     try {
       res = await fetch(api + path, {
@@ -104,15 +103,82 @@ export function createAccount({ api = API, fetch = globalThis.fetch } = {}) {
       throw new LinkError(typeof said === 'string' && said ? said.slice(0, 400) : `OriginChainDB answered with an error (${res.status}). Please try again in a minute.`, { status: res.status, code: json?.error?.code || '' });
     }
     return json;
+  };
+
+// ---------- one click: Continue with Google ----------
+
+// The browser goes to Google and comes back to this app on the same computer, with a code that is good once. This server
+// gives the code to OriginChainDB, together with a secret that never left this process, and gets the address and the key.
+const OWN = 'Your OriginChainDB account only works in someone else’s workspace. Make a workspace of your own there first, or use another email address.';
+const WHY = {
+  cancelled: 'You closed the Google page before it was done. Please try again.',
+  expired: 'That took too long. Please try again.',
+  link_needed: 'You have an OriginChainDB account with this address already. Use your email below to link it.',
+  signup_with_email: 'With this kind of Google account we need to send you a code. Use your email below.',
+  unverified_email: 'Google has not checked the address of this account. Use your email below.',
+  sign_in_first: 'Your OriginChainDB account asks for one more step. Use your email below.',
+  terms_needed: 'The OriginChainDB terms have just changed. Please try again.',
+  own_workspace_needed: OWN,
+  try_later: 'There were too many tries from here. Please wait some minutes, or use your email below.',
+};
+export function createGoogle({ api = API, home = CONSOLE, fetch = globalThis.fetch, now = Date.now } = {}) {
+  const call = caller(api, fetch), secret = () => randomBytes(32).toString('base64url'), trips = new Map(), TRIP = 20 * 60_000;
+  let known = null, held = null;   // held: { code, verifier } while the person is asked about the database they have
+
+  async function connect(code, verifier, newKey = false) {
+    const got = await call('POST', '/v1/auth/google/app/connect', { code, code_verifier: verifier, new_key: newKey }, { timeout: KEY_TIMEOUT });
+    if (got.result === 'held') { held = { code: got.code, verifier }; return { held: { id: got.id, name: String(got.name || 'free database').slice(0, 80) } }; }
+    const who = got.account || {};
+    return { url: checkAddress(`${got.endpoint}/v1/tenants/${shortId(got.id)}`), token: checkToken(got.bearer_token), me: { name: String(who.name || '').slice(0, 80), email: String(who.email || '').slice(0, 200) } };
   }
+  return {
+    // Whether OriginChainDB offers it now. Without an answer the page shows the other ways.
+    async offered() {
+      if (!known || now() > known.until) {
+        const one = known = { until: now() + 60_000 };
+        one.yes = call('GET', '/v1/auth/google', null, { timeout: 4000 }).then((x) => x?.apps === true, () => { one.until = now() + 10_000; return false; });
+      }
+      return known.yes;
+    },
+    // The address to send the browser to. back: where in this app it comes back.
+    async begin(back) {
+      const { msa } = await call('GET', '/v1/terms/current'), state = secret(), verifier = secret(), to = new URL('/v1/auth/google/app/start', home);
+      if (trips.size > 4) trips.delete(trips.keys().next().value);
+      trips.set(state, { verifier, until: now() + TRIP });
+      to.search = new URLSearchParams({ app: 'big-fat-wedding', redirect_uri: back, state, code_challenge: createHash('sha256').update(verifier).digest('base64url'), terms: msa.version });
+      return to.href;
+    },
+    // The browser is back. Gives nothing for a trip that did not start here, was used already, or is too old.
+    returned(query) {
+      const state = query.get('state') || '', { verifier, until } = trips.get(state) || {}, code = query.get('code') || '';
+      trips.delete(state);
+      if (!verifier || now() > until) return null;
+      return async () => {
+        const why = query.get('error');
+        if (!code) throw new LinkError(Object.hasOwn(WHY, why) ? WHY[why] : 'Google did not let us in just now. Please try again, or use your email below.');
+        return connect(code, verifier);
+      };
+    },
+    // After a yes. The old key stops working everywhere.
+    async renewKey() {
+      const { code, verifier } = held || {};
+      held = null;
+      if (!code) throw new LinkError(WHY.expired);
+      return connect(code, verifier, true);
+    },
+    signOut() { held = null; },   // there is no sign-in to end
+  };
+}
+
+// ---------- signing in, once ----------
+
+export function createAccount({ api = API, fetch = globalThis.fetch } = {}) {
+  let cookies = new Map();
+  const call = caller(api, fetch, () => cookies);
 
   let pending = null, home = null;   // { email, name, password?, isNew }, and the workspace the database is in
   // Only the person's own workspaces. Without a choice OriginChainDB takes one they were invited to, such as their employer's, and a wedding does not belong there.
-  const workspaces = async () => {
-    const mine = (await call('GET', '/v1/orgs')).filter((x) => x.is_owner).map((x) => x.id);
-    if (!mine.length) throw new LinkError('Your OriginChainDB account only works in someone else’s workspace. Make a workspace of your own there first, or use another email address.');
-    return mine;
-  };
+  const workspaces = async () => { const mine = (await call('GET', '/v1/orgs')).filter((x) => x.is_owner).map((x) => x.id); if (!mine.length) throw new LinkError(OWN); return mine; };
   return {
     // Emails a code. A new address gets a new account; one that has an account signs in to it.
     async sendCode({ email, name }) {

@@ -166,6 +166,7 @@ export function createApp({ db, buildPlan, personalList, publicDir = join(ROOT, 
       try { url = new URL(req.url, 'http://x'); path = decodeURIComponent(url.pathname); } catch { throw new HttpError(400, NOT_FOUND); }
       if (path === '/healthz') return await sendJson(req, res, 200, VERSION ? { ok: true, version: VERSION } : { ok: true });
       if (path === '/api' || path.startsWith('/api/')) return await handleApi(req, res, url, path);
+      if (path === '/setup' || path === '/setup/google') { res.writeHead(302, { location: '/' }); return res.end(); }   // set up already
       await serve(req, res, path);
     } catch (e) {
       const known = e instanceof HttpError, say = speakerOf(req.reader && languageOf(req.reader)), [status, text] = known ? [e.status, e.text] : DB_ERRORS[e?.code] || [500, 'Something went wrong. Please try again.'], error = say.t(text, e?.slots);
